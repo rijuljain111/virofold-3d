@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { callGeminiJson, hasGeminiKey } from "@/server/gemini";
+import { callGeminiJson } from "@/server/gemini";
 import { fetchNcbiProteinFasta, parseFasta } from "@/server/ncbiVirus";
 import { alignProteinSequences } from "@/server/proteinAlign";
 import { checkRateLimit } from "@/server/rateLimit";
@@ -77,7 +77,10 @@ export async function POST(req: NextRequest) {
     let aiImpact: StrainAnalysisResult["aiImpact"] = null;
     let aiNote: string | undefined;
 
-    if (hasGeminiKey()) {
+    const userApiKey = (req.headers.get("x-gemini-api-key") || "").trim();
+    const userModel = req.headers.get("x-gemini-model") || undefined;
+
+    if (userApiKey) {
       try {
         const keyMutations = aligned.mutations.slice(0, 25).map((m) => ({
           mutation: m.label,
@@ -87,6 +90,8 @@ export async function POST(req: NextRequest) {
         }));
 
         aiImpact = await callGeminiJson<NonNullable<StrainAnalysisResult["aiImpact"]>>({
+          apiKey: userApiKey,
+          model: userModel,
           systemInstruction: `You are a structural virologist analyzing viral surface/spike protein mutations.
 Return ONLY valid JSON with exact keys:
 - "overview": 2-sentence summary of overall sequence divergence and key mutation clusters.
@@ -107,7 +112,7 @@ Sample Mutations: ${JSON.stringify(keyMutations)}`,
       }
     } else {
       aiNote =
-        "Live NCBI alignment & 3D highlighting ready! Add GEMINI_API_KEY in .env.local to also generate structural impact summaries.";
+        "Live NCBI alignment & 3D highlighting ready! Click 'Add Gemini Key' (bottom-right) to add your own free key for structural impact summaries.";
     }
 
     const result: StrainAnalysisResult = {
